@@ -646,6 +646,7 @@ export interface CandidateRecord extends CandidatePreferences {
 
   // 4. Módulo Gestión de Talento
   hiring: {
+    altaSheet?: import('../shared/altaSheet').AltaSheet;
     status: HiringStatus;
     receivedFromOjtDate?: string;
     documentsValidated: boolean;

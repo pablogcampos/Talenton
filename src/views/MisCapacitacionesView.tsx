@@ -34,7 +34,7 @@ const Metric: React.FC<{ icon: React.ElementType; value: string | number; label:
 };
 
 export const MisCapacitacionesView: React.FC = () => {
-  const { myAssignedCohorts, scopedCandidates, currentUser, openCandidate360, recordParticipantAttendance, recordOjtDailyMetricForParticipant, updateParticipantTrainingStatus, approveParticipantToTalentAlta, getAttendanceWindow, requestAttendanceUnlock, decideAttendanceUnlock } = useTalent();
+  const { myAssignedCohorts, scopedCandidates, currentUser, openCandidate360, recordParticipantAttendance, recordOjtDailyMetricForParticipant, updateParticipantTrainingStatus,  getAttendanceWindow, requestAttendanceUnlock, decideAttendanceUnlock } = useTalent();
   const assigned = useMemo(() => myAssignedCohorts.filter(cohort => currentUser.role !== 'FORMADOR' || cohort.trainerId === currentUser.id), [currentUser.id, currentUser.role, myAssignedCohorts]);
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const [tab, setTab] = useState<WorkspaceTab>('RESUMEN');
@@ -88,12 +88,6 @@ export const MisCapacitacionesView: React.FC = () => {
     catch(error) { setActionError(getWorkerErrorMessage(error, 'No se pudo actualizar el participante.')); }
     finally { setSaving(false); }
   };
-  const sendToTalent = async (candidate: CandidateRecord) => {
-    if (saving) return; setSaving(true); setActionError('');
-    try { await approveParticipantToTalentAlta(candidate.id, 'Requisitos verificados por Formación.'); }
-    catch(error) { setActionError(getWorkerErrorMessage(error, 'No se pudo enviar a Gestión de Talento.')); }
-    finally { setSaving(false); }
-  };
 
   const [metricTarget,setMetricTarget]=useState<CandidateRecord|null>(null);
   const addOjtMetric = async (candidate:CandidateRecord)=>{setMetricTarget(candidate);};
@@ -117,7 +111,7 @@ export const MisCapacitacionesView: React.FC = () => {
         {tab === 'ASISTENCIA' && <AttendancePanel groupId={selected.id} companyId={selected.companyId} participants={participants} date={attendanceDate} setDate={date => { setFollowingToday(false); setWindowInfo(null); setAttendanceDate(date); }} onToday={() => { setFollowingToday(true); setAttendanceDate(windowInfo ? limaDate(new Date(windowInfo.serverNow)) : todayInLima()); }} windowInfo={windowInfo} loading={windowLoading} saving={saving} onMark={markAttendance} onUnlock={() => { setActionError(''); setUnlockOpen(true); }} onDecision={decideUnlock} canDecide={['ADMIN', 'JEFE_FORMACION', 'COORDINADOR_FORMACION'].includes(currentUser.role)} openCandidate360={openCandidate360} />}
 
         {tab === 'OJT' && <OjtPanel participants={participants} saving={saving} onStart={candidate => void changeParticipant(candidate, 'EN_OJT')} onApprove={candidate => void changeParticipant(candidate, 'APTO_ALTA')} onAdd={addOjtMetric} />}
-        {tab === 'RESULTADO' && <TrainingFinalPanel participants={participants} saving={saving} onAlta={sendToTalent} />}
+        {tab === 'RESULTADO' && <TrainingFinalPanel participants={participants} saving={saving} />}
       </div>
     </section>
     {metricTarget&&<OjtMetricModal onClose={()=>setMetricTarget(null)} onSave={metric=>recordOjtDailyMetricForParticipant(metricTarget.id,metric)}/>}

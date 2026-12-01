@@ -1,3 +1,5 @@
+import {altaKeys,validateAlta,type AltaSheet} from '../../shared/altaSheet';
+import {prefillAlta} from './altaSheet';
 import {processCinthiaReport} from './cinthiaScoring';
 import {VoiceFault,cinthiaSocket} from './cinthiaLive';
 import {handleCinthia,cinthiaPreview} from './cinthia';
@@ -851,11 +853,30 @@ async function calculateEligibility(env: Env, actor: Profile, candidateId: strin
 async function eligibilityResponse(request: Request, env: Env, actor: Profile, candidateId: string) { return response(await calculateEligibility(env, actor, candidateId), 200, cors(request, env)); }
 async function giveCandidateAlta(request: Request, env: Env, actor: Profile, candidateId: string) {
   if (!['ADMIN', 'JEFE_FORMACION', 'COORDINADOR_FORMACION', 'FORMADOR'].includes(actor.role) || !actor.allowedModules.includes('FORMACION')) throw new Error('FORBIDDEN');
-  const { candidateData } = await candidateTrainingAccess(env, actor, candidateId); if (candidateData.currentProcess === 'GESTION_TALENTO' || candidateData.currentStage === 'GESTION_TALENTO') return response({ ok: true, alreadyProcessed: true }, 200, cors(request, env)); const eligibility = await calculateEligibility(env, actor, candidateId); if (!eligibility.eligible) return response({ message: 'CANDIDATE_NOT_ELIGIBLE', pending: eligibility.pending }, 409, cors(request, env));
-  const input = await request.json<{ notes?: unknown }>(); const now = new Date().toISOString(); const selection = isRecord(candidateData.selection) ? candidateData.selection : {}; const traceability = Array.isArray(selection.traceability) ? selection.traceability : [];
+  const {candidateData,trainingId} = await candidateTrainingAccess(env, actor, candidateId);
+  if (request.method==='GET') {
+    const group=await requireTrainingAccess(env,actor,trainingId);
+    const runtime=env.RELATIONAL_RUNTIME;
+    const campaign=await runtime?.get('campaigns/'+candidateData.campaignId);
+    const company=await runtime?.get('companies/'+actor.companyId);
+    const captures=(runtime?.rows('captures') || []).filter(r=>r.person_id===candidateId && !r.archived_at && !r.conflict).sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)));
+    const answers=Object.assign({},...captures.map(r=>r.annotations?.applicant?.formSubmission?.answers || r.annotations?.applicant?.techCenterAnswers || {}));
+    return response(prefillAlta(candidateData,group,campaign || {},company || {},answers),200,{...cors(request,env),'Cache-Control':'no-store'});
+  }
+  if (['GESTION_TALENTO','CONTRATADO'].includes(String(candidateData.currentProcess))) return response({ok:true,alreadyProcessed:true},200,cors(request,env));
+  const eligibility=await calculateEligibility(env,actor,candidateId);
+  if(!eligibility.ojtApproved || !eligibility.trainingApproved || !eligibility.documentsComplete) return response({message:'CANDIDATE_NOT_ELIGIBLE',pending:eligibility.pending},409,cors(request,env));
+  const input=await request.json<{sheet?:AltaSheet;notes?:unknown}>();
+  const invalid=validateAlta(input.sheet);
+  if(invalid) return response({message:invalid},400,cors(request,env));
+  const sheet=Object.fromEntries(altaKeys.map(k=>[k,input.sheet![k].trim()])) as AltaSheet;
+  if(candidateData.dni && candidateData.dni!==sheet.dni) return response({message:'El DNI no coincide con el expediente.'},409,cors(request,env));
+  const opening=sheet.account.toUpperCase()==='CREAR';
+  const salaryAccount={...(isRecord(candidateData.salaryAccount)?candidateData.salaryAccount:{}),bank:sheet.bank,hasAccount:!opening,requestOpening:opening,option:opening?'REQUEST_OPENING':'HAS_ACCOUNT',accountNumber:opening?null:sheet.account,cci:opening?null:sheet.cci};
+  const now = new Date().toISOString(); const selection = isRecord(candidateData.selection) ? candidateData.selection : {}; const traceability = Array.isArray(selection.traceability) ? selection.traceability : [];
   const trace = { id: `TR-${crypto.randomUUID()}`, date: now.slice(0, 10), time: now.slice(11, 16), user: actor.displayName, action: 'PASE_ETAPA', previousStage: candidateData.currentStage, newStage: 'GESTION_TALENTO', observation: 'Candidato enviado a Gestión de Talento, pendiente de contratación.', details: typeof input.notes === 'string' ? input.notes : '' };
   const hiring = isRecord(candidateData.hiring) ? candidateData.hiring : {};
-  await firestore(env, `candidates/${candidateId}`, 'PATCH', { fields: fields({ currentProcess: 'GESTION_TALENTO', currentStage: 'GESTION_TALENTO', hiring: { ...hiring, status: 'PENDIENTE_CONTRATACION', receivedFromOjtDate: now.slice(0, 10), documentsValidated: true }, eligibility, selection: { ...selection, traceability: [...traceability, trace] }, updatedAt: now, updatedBy: actor.uid }) });
+  await firestore(env, `candidates/${candidateId}`, 'PATCH', { fields: fields({ currentProcess: 'GESTION_TALENTO', currentStage: 'GESTION_TALENTO', salaryAccount, hiring: { ...hiring, altaSheet:sheet, laborData:{...(isRecord(hiring.laborData)?hiring.laborData:{}),company:sheet.company,campaignOrArea:sheet.campaign,assignedSupervisor:sheet.supervisor,remuneration:Number(sheet.salary),baseSalary:Number(sheet.salary),modality:sheet.management.toUpperCase()}, status: 'PENDIENTE_CONTRATACION', receivedFromOjtDate: now.slice(0, 10), documentsValidated: eligibility.documentsComplete }, eligibility:{...eligibility,salaryAccountComplete:true}, selection: { ...selection, traceability: [...traceability, trace] }, updatedAt: now, updatedBy: actor.uid }) });
   return response({ ok: true }, 200, cors(request, env));
 }
 function talentAllowed(actor: Profile, candidateData: Record<string, unknown>): boolean {
@@ -1286,7 +1307,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     const eligibilityMatch = url.pathname.match(/^\/api\/candidates\/([^/]+)\/eligibility$/);
     if (request.method === 'GET' && eligibilityMatch) return await eligibilityResponse(request, env, actor, decodeURIComponent(eligibilityMatch[1]));
     const altaMatch = url.pathname.match(/^\/api\/candidates\/([^/]+)\/alta$/);
-    if (request.method === 'POST' && altaMatch) return await giveCandidateAlta(request, env, actor, decodeURIComponent(altaMatch[1]));
+    if (['POST','GET'].includes(request.method) && altaMatch) return await giveCandidateAlta(request, env, actor, decodeURIComponent(altaMatch[1]));
     const hiringLaborMatch = url.pathname.match(/^\/api\/talent\/candidates\/([^/]+)\/labor-data$/);
     if (request.method === 'PATCH' && hiringLaborMatch) return await saveHiringLaborData(request, env, actor, decodeURIComponent(hiringLaborMatch[1]));
     const hiringStatusMatch = url.pathname.match(/^\/api\/talent\/candidates\/([^/]+)\/status$/);

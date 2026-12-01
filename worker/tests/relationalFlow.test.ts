@@ -27,6 +27,8 @@ async function call(path:string,method='GET',body?:any,actor=admin,company?:stri
 
 async function signGroup(group:string){
  const created=await call('/api/offers/templates','POST',{campaignId,title:'CI Propuesta',content:'Condiciones CI para {{nombre}}. Bonos y políticas de capacitación.'});expect(created.status).toBe(200);
+ const current=(await db.query('select revision from talent_offers.templates where id=$1',[created.data])).rows[0];
+ expect((await call('/api/offers/publish','POST',{id:created.data,revision:current.revision})).status).toBe(200);
  expect((await call('/api/offers/assign','POST',{groupId:group,templateId:created.data})).status).toBe(200);
  const docs=(await db.query('select * from talent_offers.documents where group_id=$1 and revoked_at is null',[group])).rows;
  for(const d of docs){const signed=await call('/api/public/offers/'+d.token,'POST',{dni:d.snapshot.dni,accepted:true,contentHash:d.content_hash,signature:[Array.from({length:12},(_,i)=>[i*10,30+i])]});expect(signed.status).toBe(200);expect(signed.data.signedAt).toBeTruthy();}
@@ -212,7 +214,14 @@ describe('Transición relacional PostgreSQL 17',()=>{
   expect(objects.size).toBe(4);
   expect((await call('/api/candidates/'+personId+'/salary-account','POST',{option:'HAS_ACCOUNT',hasAccount:true,bank:'BCP',accountNumber:'123456789',currency:'PEN'})).status).toBe(200);
   const eligible=await call('/api/candidates/'+personId+'/eligibility');expect(eligible.data.eligible).toBe(true);
-  expect((await call('/api/candidates/'+personId+'/alta','POST',{},trainer)).status).toBe(200);
+  const path='/api/candidates/'+personId+'/alta';
+  const draft=await call(path,'GET',undefined,trainer);
+  expect(draft.data).toMatchObject({dni:'99900001',account:'123456789',name:'CI Persona editada'});
+  expect((await call(path,'POST',{},trainer)).status).toBe(400);
+  const sheet={...draft.data,trainer:'CI',company:'Empresa CI',campaign:'Campaña CI',supervisor:'Supervisor CI',phone:'999000002',management:'REMOTO',salary:'1230',workday:'Full time',schedule:'9 a 18',trainingDate:'2026-11-27',ojtStart:'2026-11-27',ojtEnd:'2026-11-27',days:'1',signatureDate:'2026-12-01',birthDate:'1999-01-01',birthplace:'Lima',sex:'Femenino',civil:'Soltero',address:'Dirección CI',email:'ci@example.test',payment:'Planilla',enrolled:'Sí',pension:'ONP',bank:'BBVA',account:'CREAR',cci:'CREAR',education:'Técnico'};
+  expect((await call(path,'POST',{sheet},trainer)).status).toBe(200);
+  expect((await call(path,'POST',{sheet},trainer)).data.alreadyProcessed).toBe(true);
+  expect((await call('/api/bootstrap')).data.candidates[0].hiring.altaSheet).toEqual(sheet);
   expect((await call('/api/bootstrap')).data.candidates[0].currentStage).toBe('GESTION_TALENTO');
  });
  it('Talento: datos laborales, estados, registro contractual y firma declarada',async()=>{

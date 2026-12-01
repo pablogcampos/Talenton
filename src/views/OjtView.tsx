@@ -49,7 +49,7 @@ export const OjtView: React.FC = () => {
     updateOjtSkillsMatrix, 
     addOjtFeedback,
     updateParticipantTrainingStatus,
-    approveParticipantToTalentAlta,
+    
     extendCohortOjt,
     setActiveModule,
     currentUser,
@@ -122,13 +122,6 @@ export const OjtView: React.FC = () => {
     try { await updateParticipantTrainingStatus(candId, 'APTO_ALTA', 'Completó satisfactoriamente el periodo OJT.'); } catch (error) { setActionError(getWorkerErrorMessage(error, 'No se pudo actualizar el resultado.')); } finally { setIsSaving(false); }
   };
 
-  const sendToTalent = async (candidate: CandidateRecord) => {
-    if(isSaving) return;
-    setIsSaving(true); setActionError('');
-    try { await approveParticipantToTalentAlta(candidate.id, 'Requisitos verificados por Formación.'); }
-    catch(e) { setActionError(getWorkerErrorMessage(e, 'No se pudo enviar a Gestión de Talento.')); }
-    finally { setIsSaving(false); }
-  };
   const handleApplyExtension = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeCandidate) return;
@@ -141,7 +134,7 @@ export const OjtView: React.FC = () => {
     <div className="space-y-6 animate-in fade-in duration-200">
 
       {/* Header */}
-      {activeCandidate?.training?.status === 'OJT_APROBADO' && <TrainingFinalPanel participants={[activeCandidate]} saving={isSaving} onAlta={sendToTalent} />}
+      {activeCandidate?.training?.status === 'OJT_APROBADO' && <TrainingFinalPanel participants={[activeCandidate]} saving={isSaving} />}
       {actionError && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">{actionError}</div>}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
         <div>

@@ -34,7 +34,7 @@ describe('flujo simplificado de teoría',()=>{
   expect(html).toContain('Pendiente a OJT');expect(html).toContain('Nota final: 0/20');expect(html).not.toContain('<button');
  });
  it('el envío a Talento espera verificación del servidor',()=>{
-  const html=renderToStaticMarkup(<TrainingFinalPanel participants={[participant]} saving={false} onAlta={()=>{}}/>);
-  expect(html).toContain('Verificando requisitos');expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Enviar a Gestión de Talento/);
+  const html=renderToStaticMarkup(<TrainingFinalPanel participants={[participant]} saving={false}/>);
+  expect(html).toContain('Verificando requisitos');expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Dar de alta/);
  });
 });

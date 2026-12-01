@@ -176,7 +176,6 @@ interface TalentContextType {
   replaceCandidateDocument: (candidateId: string, documentId: string, file: File) => Promise<void>;
   downloadCandidateDocument: (candidateId: string, documentId: string, fileName: string) => Promise<void>;
   markCandidateAptoCapacitacion: (candidateId: string, notes?: string) => Promise<void>;
-  approveParticipantToTalentAlta: (candidateId: string, notes?: string) => Promise<boolean>;
   getCandidateEligibility: (candidateId: string) => Promise<CandidateEligibility>;
   logBlockedAltaAttempt: (candidateId: string, reasons: string[]) => Promise<void>;
   
@@ -726,11 +725,6 @@ export const TalentProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     await workerApi(`/api/candidates/${encodeURIComponent(candidateId)}/observations`, { method: 'POST', body: JSON.stringify({ date: new Date().toISOString().slice(0, 10), author: currentUser.name, note: 'Pase a Gestión de Talento bloqueado por requisitos pendientes.', details: reasons.join(' | ') }) });
   };
 
-  // Approve Participant To Talent Alta (Formación/OJT -> Gestión de Talento)
-  const approveParticipantToTalentAlta = async (candidateId: string, notes?: string): Promise<boolean> => {
-    await workerApi(`/api/candidates/${encodeURIComponent(candidateId)}/alta`, { method: 'POST', body: JSON.stringify({ notes }) });
-    return true;
-  };
   const getCandidateEligibility = (candidateId: string) => workerApi<CandidateEligibility>(`/api/candidates/${encodeURIComponent(candidateId)}/eligibility`);
 
   // Convocatoria CRUD & Operations
@@ -1022,7 +1016,6 @@ export const TalentProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       replaceCandidateDocument,
       downloadCandidateDocument,
       markCandidateAptoCapacitacion,
-      approveParticipantToTalentAlta,
       getCandidateEligibility,
       logBlockedAltaAttempt,
       createConvocatoria,
