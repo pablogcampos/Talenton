@@ -1399,6 +1399,30 @@ const worker={async scheduled(_event:ScheduledController,env:Env,ctx:ExecutionCo
       return new Response(result.body,{status:result.status,headers:{...Object.fromEntries(result.headers),...cors(request,env)}});
     }catch(e){return response({message:e instanceof SupabaseError?e.code:'UNIFIED_READ_FAILED'},e instanceof SupabaseError?e.status:500,cors(request,env));}
   }
+  const trainerPath = path.match(/^\/api\/trainings\/([^/]+)\/trainer$/);
+  if (env.ORG_ENABLED === 'true' && env.DATA_PROVIDER === 'supabase' && trainerPath && request.method === 'POST') {
+    try {
+      if (!originAllowed(request, env)) throw new SupabaseError(403, 'ORIGIN_NOT_ALLOWED');
+      const actor = env.VERIFIED_SESSION || await relationalSession(request, env);
+      const input = await request.json<{trainerId?: string; notes?: string}>();
+      if (typeof input.trainerId !== 'string' || !input.trainerId.trim()) throw new SupabaseError(400, 'INVALID_TRAINER');
+      const result = await fetch(env.SUPABASE_URL!.replace(/\/$/, '') + '/rest/v1/rpc/talent_assign_training_trainer', {
+        method: 'POST', headers: supabaseServerHeaders(env),
+        body: JSON.stringify({p_actor: actor.authUserId, p_company: actor.companyId, p_group: decodeURIComponent(trainerPath[1]), p_trainer: input.trainerId.trim(), p_notes: typeof input.notes === 'string' ? input.notes.trim() : ''})
+      });
+      const data = await result.json() as {code?: string; message?: string};
+      if (!result.ok) {
+        if (data.code === '42501') throw new SupabaseError(403, 'FORBIDDEN');
+        if (data.code === 'P0002') throw new SupabaseError(404, 'TRAINING_ADMIN_NOT_FOUND');
+        if (data.message === 'TRAINER_NOT_AVAILABLE') throw new SupabaseError(409, data.message);
+        console.error('trainer assignment RPC', data.code, result.status);
+        throw new SupabaseError(503, 'TRAINER_ASSIGNMENT_FAILED');
+      }
+      return response(data, 200, {...cors(request, env), 'Cache-Control':'no-store'});
+    } catch (e) {
+      return response({message: e instanceof SupabaseError ? e.code : 'TRAINER_ASSIGNMENT_FAILED'}, e instanceof SupabaseError ? e.status : 503, cors(request, env));
+    }
+  }
   if(env.DATA_PROVIDER==='firebase'||request.method==='OPTIONS'||path==='/health'||path==='/api/session'||path==='/api/session/password')return handleRequest(request,env);
   const headers=cors(request,env);let store:RelationalRuntime|undefined;let scoped:Env|undefined;
   const newObjects=new Set<string>();
