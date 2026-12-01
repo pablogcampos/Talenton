@@ -1,5 +1,5 @@
 import {SelfAttendanceLink,type AttendanceRosterRow} from './SelfAttendanceLink';
-import {readCandidateKey} from '../../../worker/src/unifiedCandidates';
+import {readCandidateKey} from '../../../shared/candidateKey';
 import {InjectionBadge} from './InjectionBadge';
 import React, {useEffect, useState} from 'react';
 import {History, Lock, TimerReset} from 'lucide-react';
