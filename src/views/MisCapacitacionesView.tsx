@@ -45,6 +45,7 @@ export const MisCapacitacionesView: React.FC = () => {
   const windowReader = useRef(getAttendanceWindow);
   useEffect(() => { windowReader.current = getAttendanceWindow; }, [getAttendanceWindow]);
   const [windowInfo, setWindowInfo] = useState<AttendanceWindowInfo | null>(null);
+  const [windowError, setWindowError] = useState('');
   const [windowLoading, setWindowLoading] = useState(false);
   const [actionError, setActionError] = useState('');
   const [unlockOpen, setUnlockOpen] = useState(false);
@@ -54,30 +55,31 @@ export const MisCapacitacionesView: React.FC = () => {
   useEffect(() => {
     if (!selected || tab !== 'ASISTENCIA') return;
     let active = true, pending = false;
-    setWindowInfo(null); setWindowLoading(true); setActionError('');
+    setWindowInfo(null); setWindowError(''); setWindowLoading(true); setActionError('');
     const refresh = async () => {
       if (pending || document.visibilityState === 'hidden') return;
       pending = true;
       try {
         const value = await windowReader.current(selected.id, attendanceDate);
         if (active) {
+          setWindowError('');
           const serverDate = limaDate(new Date(value.serverNow));
           if (followingToday && serverDate !== attendanceDate) { setAttendanceDate(serverDate); setWindowInfo(null); }
           else setWindowInfo(value);
         }
       } catch (error) {
-        if (active) { setWindowInfo(null); setActionError(getWorkerErrorMessage(error, 'No se pudo validar la ventana de asistencia.')); }
+        if (active) { setWindowError(getWorkerErrorMessage(error, 'No se pudo validar la ventana de asistencia.')); }
       } finally { pending = false; if (active) setWindowLoading(false); }
     };
     void refresh();
-    const interval = window.setInterval(refresh, 30000);
+    const interval = window.setInterval(refresh, 10000);
     window.addEventListener('focus', refresh); document.addEventListener('visibilitychange', refresh);
     return () => { active = false; clearInterval(interval); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
   }, [attendanceDate, followingToday, selected?.id, tab]);
 
   const today = todayInLima();
   const pendingOjt = scopedCandidates.filter(p => p.training?.status === 'PENDIENTE_OJT').length;
-  const markAttendance = async (candidateId: string, status: AttendanceStatus, notes?:string) => { if (!selected || !windowInfo || !['OPEN', 'UNLOCKED'].includes(windowInfo.state) || saving) return; setSaving(true); setActionError(''); try { await recordParticipantAttendance(candidateId, trainingDayNumber(selected.startDate, attendanceDate), attendanceDate, status, notes); } catch (error) { setActionError(getWorkerErrorMessage(error, 'No se pudo guardar la asistencia.')); } finally { setSaving(false); } };
+  const markAttendance = async (candidateId: string, status: AttendanceStatus, notes?:string) => { if (!selected || !windowInfo || windowInfo.startAt.slice(0,10) !== attendanceDate || saving) return; setSaving(true); setActionError(''); try { await recordParticipantAttendance(candidateId, trainingDayNumber(selected.startDate, attendanceDate), attendanceDate, status, notes); } catch (error) { setActionError(getWorkerErrorMessage(error, 'No se pudo guardar la asistencia.')); } finally { setSaving(false); } };
   const submitUnlock = async () => { if (!selected || saving) return; if(unlockReason.trim().length<5){setActionError('Explica el motivo con al menos 5 caracteres.');return;} setSaving(true); setActionError(''); try { const request = await requestAttendanceUnlock(selected.id, attendanceDate, unlockReason.trim()); setWindowInfo(current => current ? { ...current, unlock: request } : current); setUnlockOpen(false); setUnlockReason(''); } catch (error) { setActionError(getWorkerErrorMessage(error, 'No se pudo enviar la solicitud.')); } finally { setSaving(false); } };
   const decideUnlock = async (decision: 'APROBADA' | 'RECHAZADA') => { if (!selected || saving) return; setSaving(true); setActionError(''); try { const request = await decideAttendanceUnlock(selected.id, attendanceDate, decision); setWindowInfo(current => current ? { ...current, state: decision === 'APROBADA' ? 'UNLOCKED' : 'LOCKED', unlock: request } : current); } catch (error) { setActionError(getWorkerErrorMessage(error, 'No se pudo resolver la solicitud.')); } finally { setSaving(false); } };
   const changeParticipant = async (candidate: CandidateRecord, status: 'EN_OJT' | 'APTO_ALTA') => {
@@ -108,7 +110,7 @@ export const MisCapacitacionesView: React.FC = () => {
       <header className="p-5"><div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-start"><div><span className="rounded-md bg-blue-50 px-2 py-1 text-[10px] font-bold text-blue-800">{selected.code}</span><h1 className="mt-2 text-xl font-bold text-[#092446]">{selected.name}</h1><p className="mt-1 text-xs text-slate-500">{selected.campaignName} · {selected.modality} · {selected.location || 'Sede por definir'} · {selected.schedule}</p></div><div className="flex items-center gap-2"><span className={`rounded-lg border px-3 py-2 text-[10px] font-bold uppercase ${statusClass(selected.status)}`}>{statusLabel(selected.status)}</span><button className="grid h-9 w-9 place-items-center rounded-lg border border-slate-200 text-slate-500" aria-label="Más acciones"><MoreVertical className="h-4 w-4" /></button></div></div>
         <div className="mt-5 grid overflow-hidden rounded-xl border border-slate-200 bg-[#FBFCFD] sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-slate-200"><Metric icon={Users} value={participants.length || selected.enrolledCount} label="Inscritos" tone="green" /><Metric icon={UserCheck} value={activeParticipants} label="Activos" /><Metric icon={AlertCircle} value={incidentCount} label="Incidencias hoy" tone="orange" /><Metric icon={ClipboardCheck} value={pendingInGroup} label="Pendientes a OJT" tone="violet" /></div></header>
       <nav className="flex overflow-x-auto border-y border-slate-200 px-3">{tabs.map(item => { const Icon = item.icon; return <button key={item.id} onClick={() => setTab(item.id)} className={`flex shrink-0 items-center gap-2 border-b-2 px-4 py-3 text-xs font-semibold ${tab === item.id ? 'border-[#0A5AA3] text-[#0A5AA3]' : 'border-transparent text-slate-500'}`}><Icon className="h-4 w-4" />{item.label}</button>; })}</nav>
-      {actionError && <div className="mx-5 mt-4 flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700"><AlertCircle className="h-4 w-4" />{actionError}<button className="ml-auto" onClick={() => setActionError('')}><X className="h-4 w-4" /></button></div>}
+      {(actionError || (tab === 'ASISTENCIA' && windowError)) && <div className="mx-5 mt-4 flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700"><AlertCircle className="h-4 w-4" />{actionError || windowError}<button className="ml-auto" onClick={() => {setActionError('');setWindowError('');}}><X className="h-4 w-4" /></button></div>}
       <div className="p-5">
         {tab === 'PROPUESTAS' && <OffersPanel key={selected.id} companyId={selected.companyId!} groupId={selected.id}/>}
         {tab === 'RESUMEN' && <><TrainingPreparation cohort={selected} participants={participants} /><Summary cohort={selected} participants={participants} trainerName={currentUser.name} /></>}

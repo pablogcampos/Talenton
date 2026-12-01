@@ -81,7 +81,7 @@ it('self attendance: expires, validates roster, preserves manual marks, logs cor
  // Open existing manual correction window in this isolated fixture, independent of wall-clock hour.
  await db.query(`insert into talent.attendance_unlocks(company_id,id,group_id,day_date,requested_by,reason,status) values('tenant','${groupId}--${day}',$1,$2,$3,'Prueba','PENDIENTE')`,[groupId,day,trainer]);
  const unlock=(await db.query('select version from talent.attendance_unlocks where id=$1',[`${groupId}--${day}`])).rows[0];await db.query('select public.talent_unlock_decide($1::uuid,$2,$3,$4,$5,$6,$7::timestamptz)',[admin,'tenant',`${groupId}--${day}`,unlock.version,true,'Prueba controlada',new Date(Date.now()+3600000).toISOString()]);
- const attendancePath='/api/trainings/'+groupId+'/attendance/bulk';
+ const attendancePath='/api/trainings/'+groupId+'/participants/CAN-01888111/attendance';
  expect((await call(attendancePath,'POST',{candidateIds:['CAN-01888111'],date:day,dayNumber:1,status:'TARDANZA',attendance:'TARDANZA',notes:'Corrección de hora de ingreso'},trainer)).status).toBe(201);
  const after=await publicCall({dni:'01888111'});expect(after.data.status).toBe('TARDANZA');expect(after.data.alreadyRecorded).toBe(true);
  const updated=await call(path,'GET',undefined,trainer);expect(updated.data.participants.find((p:any)=>p.personId==='CAN-01888111').history).toHaveLength(1);expect(updated.data.participants.find((p:any)=>p.personId==='CAN-01888111').source).toContain('manual');

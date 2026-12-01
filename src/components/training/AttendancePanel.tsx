@@ -1,4 +1,5 @@
 import {SelfAttendanceLink,type AttendanceRosterRow} from './SelfAttendanceLink';
+import {readCandidateKey} from '../../../worker/src/unifiedCandidates';
 import {InjectionBadge} from './InjectionBadge';
 import React, {useEffect, useState} from 'react';
 import {History, Lock, TimerReset} from 'lucide-react';
@@ -17,7 +18,7 @@ type Props = {
 export function AttendancePanel({groupId,companyId,participants,date,setDate,onToday,windowInfo,loading,saving,onMark,onUnlock,onDecision,canDecide,openCandidate360}:Props) {
  const [roster,setRoster]=useState<{date:string;rows:AttendanceRosterRow[]}|null>(null),[filter,setFilter]=useState('ALL');
  const rows=roster?.date===date?roster.rows:undefined;
- const marked=(p:CandidateRecord)=>rows?.find(r=>r.personId===p.id)?.status||p.training?.attendance?.find(a=>a.date===date)?.status;
+ const marked=(p:CandidateRecord)=>rows?.find(r=>r.personId===(readCandidateKey(p.id)?.id ?? p.id))?.status||p.training?.attendance?.find(a=>a.date===date)?.status;
  const registered=participants.filter(marked).length;
  const [historyOpen,setHistoryOpen]=useState(false);
  const [historyDate,setHistoryDate]=useState('');
@@ -92,7 +93,7 @@ export function AttendanceTable({roster,participants,date,openCandidate360,onMar
    <thead className="bg-slate-50 text-slate-500"><tr>{['Participante','DNI','Asistencia','Hora (Perú)','Registrado por','Observación',...(onMark?['Acción']:[])].map(t=><th key={t} scope="col" className="px-4 py-3">{t}</th>)}</tr></thead>
    <tbody className="divide-y divide-slate-100">{participants.map(candidate=>{
     const beforeInjection=Boolean(candidate.training?.injection&&date<candidate.training.injection.date);
-    const record=candidate.training?.attendance?.find(a=>a.date===date);const live=roster?.find(r=>r.personId===candidate.id);const status=live?.status||record?.status||'';
+    const record=candidate.training?.attendance?.find(a=>a.date===date);const live=roster?.find(r=>r.personId===(readCandidateKey(candidate.id)?.id ?? candidate.id));const status=live?.status||record?.status||'';
     return <tr key={candidate.id}>
      <td className="px-4 py-3"><button className="font-semibold text-[#0B2847]" onClick={()=>openCandidate360(candidate.id)}>{candidate.fullName||'Candidato'}</button><InjectionBadge candidate={candidate}/></td>
      <td className="px-4 py-3 text-slate-500">{candidate.dni||'—'}</td>

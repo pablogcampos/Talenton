@@ -29,6 +29,17 @@
         }
     }
 
+    @trainingAttendance {
+        path /api/attendance-links /api/attendance-unlocks /api/trainings/*/attendance-window /api/trainings/*/attendance-unlocks/* /api/trainings/*/participants/*/attendance /api/trainings/*/attendance/bulk
+        method GET POST PATCH
+    }
+    handle @trainingAttendance {
+        header Cache-Control "no-store"
+        reverse_proxy https://talentcc-api.talentcc-techcenter.workers.dev {
+            header_up Host talentcc-api.talentcc-techcenter.workers.dev
+        }
+    }
+
     handle /health {
         header Content-Type application/json
         respond `{"ok":true}` 200

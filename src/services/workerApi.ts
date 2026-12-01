@@ -181,7 +181,10 @@ async function workerRequest<T>(path: string, init: RequestInit = {}, companyId?
   const options:RequestInit={...init,headers:{Authorization: `Bearer ${token}`, 'Content-Type':'application/json',...init.headers,...(companyId?{'X-Talent-Company':companyId}:{})}};
   try {
     try {
-      response = await fetch(companyId ? `${baseUrl}${path}` : unifiedUrl(path), options);
+      const attendancePath = /^\/api\/(?:attendance-(?:links|unlocks)|trainings\/[^/]+\/(?:attendance-window|attendance-unlocks\/[^/?]+|participants\/[^/]+\/attendance|attendance\/bulk))(?:\?|$)/.test(path);
+      const useRelay = attendancePath && ['talent-ontech.up.railway.app','techcenter.com'].includes(window.location.hostname);
+      const route = companyId ? path : path + (path.includes('?') ? '&' : '?') + 'unified=1';
+      response = await fetch(useRelay ? route : baseUrl + route, options);
     } catch (error) {
       // Read-only recovery through Railway when the browser cannot reach workers.dev.
       const relay=path==='/api/bootstrap'&&(!init.method||init.method==='GET')&&

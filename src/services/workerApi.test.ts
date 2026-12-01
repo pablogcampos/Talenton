@@ -32,3 +32,11 @@ it('does not relay permission failures or retry writes',async()=>{
  fetch.mockReset().mockRejectedValue(new TypeError('Failed to fetch'));
  await expect(workerApi('/api/candidates',{method:'POST',body:'{}'})).rejects.toThrow('WORKER_NETWORK_UNREACHABLE');expect(fetch).toHaveBeenCalledTimes(1);
 });
+it('envía la marca una sola vez por el dominio de la plataforma con la sesión del formador',async()=>{
+ vi.stubEnv('VITE_ADMIN_API_URL','https://test');m.token.mockResolvedValue('token');
+ vi.stubGlobal('window',{location:{hostname:'talent-ontech.up.railway.app'},dispatchEvent:vi.fn()});
+ const fetch=vi.fn().mockResolvedValue(Response.json({ok:true}));vi.stubGlobal('fetch',fetch);
+ const {workerApi}=await import('./workerApi');const path='/api/trainings/g/participants/p/attendance';
+ await workerApi(path,{method:'POST',body:'{}'});expect(fetch).toHaveBeenCalledTimes(1);
+ expect(fetch.mock.calls[0][0]).toBe(path+'?unified=1');expect(fetch.mock.calls[0][1].headers.Authorization).toBe('Bearer token');
+});
